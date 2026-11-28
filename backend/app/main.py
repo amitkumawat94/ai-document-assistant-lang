@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.chat import router as chat_router
 from app.routes.documents import router as documents_router
-from app.services.vector_service import vector_service
 
 
 app = FastAPI(
@@ -25,11 +24,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def startup():
-    vector_service.create_collection()
 
 
 app.include_router(chat_router)

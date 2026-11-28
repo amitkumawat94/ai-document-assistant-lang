@@ -8,6 +8,13 @@ const API_BASE_URL =
 type Message = {
 	role: "assistant" | "user";
 	content: string;
+	sources?: Source[];
+};
+
+type Source = {
+	source?: string | null;
+	page?: string | number | null;
+	page_label?: string | number | null;
 };
 
 type UploadResponse = {
@@ -15,10 +22,6 @@ type UploadResponse = {
 	filename?: string;
 	chunks_created?: number;
 	chunks_stored?: number;
-};
-
-type ChatResponse = {
-	answer?: string;
 };
 
 const initialMessages: Message[] = [
@@ -100,17 +103,64 @@ export default function RagChatPage() {
 				body: JSON.stringify({ question: trimmedQuestion }),
 			});
 
-			const data = (await response.json().catch(() => ({}))) as ChatResponse & {
-				detail?: string;
-			};
 			if (!response.ok) {
-				throw new Error(data.detail ?? "Unable to search this document.");
+				let requestMessage = "Unable to search this document.";
+				try {
+					const data = (await response.json()) as { detail?: string; message?: string };
+					requestMessage = data.detail ?? data.message ?? requestMessage;
+				} catch {
+					requestMessage = response.statusText || requestMessage;
+				}
+				throw new Error(requestMessage);
+			}
+			if (!response.body) {
+				throw new Error("The browser did not receive a streaming response.");
 			}
 
-			updateMessageContent(
-				assistantMessageIndex,
-				data.answer?.trim() || "No answer was returned for this question.",
-			);
+			const reader = response.body.getReader();
+			const decoder = new TextDecoder();
+			let pending = "";
+			let streamedReply = "";
+
+			function handleEvent(block: string) {
+				let event = "message";
+				const dataLines: string[] = [];
+				for (const line of block.replace(/\r/g, "").split("\n")) {
+					if (line.startsWith("event:")) event = line.slice(6).trim();
+					else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+				}
+				if (!dataLines.length) return;
+				const data = dataLines.join("\n");
+
+				if (event === "sources") {
+					const sources = JSON.parse(data) as Source[];
+					setMessages((current) => current.map((message, index) =>
+						index === assistantMessageIndex ? { ...message, sources } : message,
+					));
+				} else if (event === "token") {
+					let token = data;
+					try { token = JSON.parse(data) as string; } catch { /* plain text event */ }
+					streamedReply += token;
+					updateMessageContent(assistantMessageIndex, streamedReply);
+				}
+			}
+
+			while (true) {
+				const { done, value } = await reader.read();
+				pending += decoder.decode(value, { stream: !done });
+				let boundary = pending.search(/\r?\n\r?\n/);
+				while (boundary !== -1) {
+					const delimiter = pending.slice(boundary).match(/^\r?\n\r?\n/)?.[0] ?? "\n\n";
+					handleEvent(pending.slice(0, boundary));
+					pending = pending.slice(boundary + delimiter.length);
+					boundary = pending.search(/\r?\n\r?\n/);
+				}
+				if (done) break;
+			}
+			if (pending.trim()) handleEvent(pending);
+			if (!streamedReply.trim()) {
+				updateMessageContent(assistantMessageIndex, "No answer was returned for this question.");
+			}
 		} catch (error) {
 			const message =
 				error instanceof Error ? error.message : "Unable to search this document.";
@@ -177,6 +227,18 @@ export default function RagChatPage() {
 									}`}
 								>
 									{message.content || "Thinking..."}
+									{message.sources?.length ? (
+										<div className="mt-3 border-t border-[#cbd5e1] pt-2 text-xs text-[#475569]">
+											<p className="mb-1 font-semibold">Sources</p>
+											<ul className="space-y-1">
+												{message.sources.map((source, sourceIndex) => (
+													<li key={`${source.source ?? "source"}-${source.page_label ?? source.page ?? "page"}-${sourceIndex}`}>
+														{source.source ?? "Unknown source"}{" · "}Page {source.page_label ?? source.page ?? "Unknown"}
+													</li>
+												))}
+											</ul>
+										</div>
+									) : null}
 								</div>
 							</div>
 						))}

@@ -16,3 +16,5 @@ pypdf
 langchain-text-splitters
 fastembed
 langchain-qdrant
+sentence-transformers
+langchain-classic
