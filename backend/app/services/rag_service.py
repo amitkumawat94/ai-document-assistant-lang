@@ -1,23 +1,29 @@
 
 import json
+from langchain_core.messages import HumanMessage
 
 from app.graphs.rag_graph import rag_graph
 
 
-async def stream_answer(question: str, chat_history: list | None = None,):
+async def stream_answer(question: str, thread_id: str = "default"):
 
     initial_state = {
         "question": question,
-        "chat_history": chat_history or [],
-        "rewritten_question": "",
-        "documents": [],
-        "context": "",
-        "answer": "",
+        "messages": [
+            HumanMessage(content=question)
+        ],
+    }
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id
+        }
     }
 
     # Stream custom events produced by LangGraph
     async for event in rag_graph.astream(
         initial_state,
+        config=config,
         stream_mode="custom",
     ):
 

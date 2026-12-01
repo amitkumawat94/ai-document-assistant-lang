@@ -9,7 +9,7 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 @router.post("")
 async def chat_stream(request: ChatRequest):
     return StreamingResponse(
-        stream_answer(request.question, request.chat_history),
+        stream_answer(request.question, thread_id=request.thread_id),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

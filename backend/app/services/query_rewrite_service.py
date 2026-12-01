@@ -39,7 +39,19 @@ def create_query_rewriter(model):
     return query_rewrite_prompt | model | StrOutputParser()
 
 def format_chat_history(chat_history):
-    return "\n".join(
-        f"{message.role}: {message.content}"
-        for message in chat_history
-    )
+    formatted_messages = []
+
+    for message in chat_history:
+
+        if isinstance(message, dict):
+            role = message["role"]
+            content = message["content"]
+        else:
+            role = message.type if hasattr(message, "type") else message.role
+            content = message.content
+
+        formatted_messages.append(
+            f"{role}: {content}"
+        )
+
+    return "\n".join(formatted_messages)

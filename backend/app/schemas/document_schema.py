@@ -29,7 +29,7 @@ class ChatRequest(BaseModel):
         default=None,
         description="Optional document ID to restrict retrieval",
     )
-    chat_history: list[ChatMessage] = Field(
-        default_factory=list,
-        description="Previous conversation messages",
+    thread_id: str | None = Field(
+        default="default",
+        description="Thread id for memory",
     )

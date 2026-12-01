@@ -37,7 +37,7 @@ export default function RagChatPage() {
 	const [question, setQuestion] = useState("");
 	const [messages, setMessages] = useState<Message[]>(initialMessages);
 	const [isSearching, setIsSearching] = useState(false);
-
+	const [threadId] = useState(() => crypto.randomUUID());
 	function updateMessageContent(messageIndex: number, content: string) {
 		setMessages((currentMessages) =>
 			currentMessages.map((message, index) =>
@@ -100,7 +100,7 @@ export default function RagChatPage() {
 				headers: {
 					"Content-Type": "application/json",
 				},
-				body: JSON.stringify({ question: trimmedQuestion, chat_history:messages }),
+				body: JSON.stringify({ question: trimmedQuestion, thread_id: threadId }),
 			});
 
 			if (!response.ok) {

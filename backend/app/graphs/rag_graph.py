@@ -1,7 +1,8 @@
-from typing import TypedDict
-
+from langgraph.graph import MessagesState
 from langgraph.graph import StateGraph, START, END
 from langgraph.config import get_stream_writer
+from langgraph.checkpoint.memory import MemorySaver
+from langchain_core.messages import HumanMessage, AIMessage
 
 from app.config import settings
 from app.services.vector_service import create_retriever
@@ -27,9 +28,8 @@ query_rewriter = create_query_rewriter(model)
 
 
 # 2. Define graph state
-class RAGState(TypedDict):
+class RAGState(MessagesState):
     question: str
-    chat_history: list
     rewritten_question: str
     documents: list
     context: str
@@ -40,20 +40,30 @@ class RAGState(TypedDict):
 async def rewrite_question(state: RAGState):
 
     question = state["question"]
-    chat_history = state["chat_history"]
+    messages = state["messages"]
 
-    # No history means there is nothing to rewrite
-    if not chat_history:
-        return {
-            "rewritten_question": question
-        }
+    # Use previous conversation messages,
+    # excluding the current question.
+    previous_messages = messages[:-1]
 
-    formatted_history = format_chat_history(chat_history)
+    if not previous_messages:
+        rewritten_question = question
+    else:
+        chat_history = format_chat_history([
+            {
+                "role": (
+                    "user" if isinstance(message, HumanMessage)
+                    else "assistant"
+                ),
+                "content": message.content,
+            }
+            for message in previous_messages
+        ])
 
-    rewritten_question = await query_rewriter.ainvoke({
-        "chat_history": formatted_history,
-        "question": question,
-    })
+        rewritten_question = await query_rewriter.ainvoke({
+            "chat_history": chat_history,
+            "question": question,
+        })
 
     return {
         "rewritten_question": rewritten_question
@@ -129,7 +139,10 @@ async def generate_answer(state: RAGState):
             })
 
     return {
-        "answer": full_answer
+        "answer": full_answer,
+        "messages": [
+            AIMessage(content=full_answer)
+        ],
     }
 
 
@@ -207,6 +220,9 @@ builder.add_edge(
     END,
 )
 
+# In-memory checkpoint storage
+memory = MemorySaver()
 
-# 10. Compile
-rag_graph = builder.compile()
+
+# 10. Compile with checkpointing enabled
+rag_graph = builder.compile(checkpointer=memory)
