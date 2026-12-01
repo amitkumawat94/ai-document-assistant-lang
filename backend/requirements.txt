@@ -18,3 +18,4 @@ fastembed
 langchain-qdrant
 sentence-transformers
 langchain-classic
+langgraph

@@ -100,7 +100,7 @@ export default function RagChatPage() {
 				headers: {
 					"Content-Type": "application/json",
 				},
-				body: JSON.stringify({ question: trimmedQuestion }),
+				body: JSON.stringify({ question: trimmedQuestion, chat_history:messages }),
 			});
 
 			if (!response.ok) {
