@@ -12,6 +12,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode
 from langgraph.config import get_stream_writer
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import RetryPolicy
 
 from app.config import settings
 from app.services.tool_service import model_with_tools
@@ -36,6 +37,10 @@ tools = [
 ]
 
 tool_node = ToolNode(tools)
+
+tool_retry_policy = RetryPolicy(
+    max_attempts=3,
+)
 
 async def rewrite_question(state: AgenticRAGState):
 
@@ -173,6 +178,7 @@ builder.add_node(
 builder.add_node(
     "tools",
     tool_node,
+    retry_policy=tool_retry_policy,
 )
 
 builder.add_edge(

@@ -12,33 +12,39 @@ async def search_documents(query: str) -> str:
 
     Use this tool when the answer requires information from the uploaded documents.
     """
+    try:
+        retriever = create_retriever(
+            k=5,
+            search_type="mmr",
+            document_id=None,
+        )
 
-    retriever = create_retriever(
-        k=5,
-        search_type="mmr",
-        document_id=None,
-    )
+        documents = await retriever.ainvoke(query)
+        
+        writer = get_stream_writer()
 
-    documents = await retriever.ainvoke(query)
-    
-    writer = get_stream_writer()
+        sources = [
+            {
+                "source": document.metadata.get("source"),
+                "page": document.metadata.get("page"),
+                "page_label": document.metadata.get("page_label"),
+                "content": document.page_content,
+            }
+            for document in documents
+        ]
 
-    sources = [
-        {
-            "source": document.metadata.get("source"),
-            "page": document.metadata.get("page"),
-            "page_label": document.metadata.get("page_label"),
-            "content": document.page_content,
-        }
-        for document in documents
-    ]
+        writer({
+            "event": "sources",
+            "data": sources,
+        })
 
-    writer({
-        "event": "sources",
-        "data": sources,
-    })
+        if not documents:
+            return "No relevant documents were found."
 
-    if not documents:
-        return "No relevant documents were found."
-
-    return format_documents(documents)
+        return format_documents(documents)
+    except Exception:
+        return (
+            "Document search failed. "
+            "No document information was retrieved. "
+            "Do not assume or invent information from the documents."
+        )
