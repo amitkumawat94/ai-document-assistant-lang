@@ -3,6 +3,7 @@ import json
 from langchain_core.messages import HumanMessage
 
 from app.graphs.rag_graph import rag_graph
+from app.graphs.agentic_rag_graph import agentic_rag_graph
 
 
 async def stream_answer(question: str, thread_id: str = "default"):
@@ -36,4 +37,37 @@ async def stream_answer(question: str, thread_id: str = "default"):
         )
 
     # Signal completion after the graph finishes
+    yield "event: done\ndata: {}\n\n"
+
+#agentic rag
+async def stream_answer_agentic( question: str, thread_id: str = "default"):
+
+    initial_state = {
+        "question": question,
+        "messages": [
+            HumanMessage(content=question)
+        ],
+        "rewritten_question": "",
+    }
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id
+        }
+    }
+
+    async for event in agentic_rag_graph.astream(
+        initial_state,
+        config=config,
+        stream_mode="custom",
+    ):
+
+        event_type = event["event"]
+        event_data = event["data"]
+
+        yield (
+            f"event: {event_type}\n"
+            f"data: {json.dumps(event_data, ensure_ascii=False)}\n\n"
+        )
+
     yield "event: done\ndata: {}\n\n"
